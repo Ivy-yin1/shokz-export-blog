@@ -1,28 +1,27 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "d2378d32e5e64512a6c68c3478170e49"
-application_url = "https://example.com"
-embedded = true
 name = "shokz export blog"
+application_url = "https://lists-oasis-festival-plans.trycloudflare.com"
+embedded = true
 
-[access_scopes]
-# Blog / article export: read_content only (blogs, articles, comments, pages, redirects per Shopify scope docs)
-scopes = "read_content"
+[build]
+automatically_update_urls_on_dev = true
 
 [webhooks]
 api_version = "2026-07"
 
   [[webhooks.subscriptions]]
-  uri = "/webhooks/app/uninstalled"
-  topics = [ "app/uninstalled" ]
+  topics = [ "app/scopes_update" ]
+  uri = "/webhooks/app/scopes_update"
 
   [[webhooks.subscriptions]]
-  uri = "/webhooks/app/scopes_update"
-  topics = [ "app/scopes_update" ]
+  topics = [ "app/uninstalled" ]
+  uri = "/webhooks/app/uninstalled"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_content,write_products,write_metaobjects,write_metaobject_definitions"
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
-
-[build]
-include_config_on_deploy = true
-automatically_update_urls_on_dev = true
+redirect_urls = [ "https://lists-oasis-festival-plans.trycloudflare.com/api/auth" ]
