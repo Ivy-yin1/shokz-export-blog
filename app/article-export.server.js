@@ -68,6 +68,25 @@ const QUERY_ARTICLES_BY_IDS = `
 
 const PAGE_SIZE = 50;
 
+/** 仅 id；与前台「导出全部」同源 searchQuery，分页得到精确匹配篇数 */
+const QUERY_ARTICLES_COUNT_PAGE = `#graphql
+  query ArticlesMatchingCountPage($first: Int!, $after: String, $query: String) {
+    articles(first: $first, after: $after, query: $query) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      edges {
+        node {
+          id
+        }
+      }
+    }
+  }
+`;
+
+const COUNT_PAGE_FIRST = 100;
+
 /**
  * Excel（含 .xlsx）单单元格最多 32767 个字符；超长字符串写入会被截断，
  * 表现为正文/HTML 在某处突然结束（常见于超长 HTML 属性内的编辑器碎片）。
@@ -250,6 +269,40 @@ export function buildArticlesSearchQuery(blogGid) {
     return null;
   }
   return `blog_id:${numericId}`;
+}
+
+/**
+ * 与「导出全部符合条件」相同的 `articles(query:)` 条件，分页扫完连接得到的**精确篇数**。
+ * @param {AdminParam["admin"]} admin
+ * @param {string | null | undefined} searchQuery {@link buildArticlesSearchQuery}
+ * @returns {Promise<number | undefined>} GraphQL 报错时返回 undefined
+ */
+export async function countArticlesMatchingSearch(admin, searchQuery) {
+  let total = 0;
+  let after = null;
+  let fetchAgain = false;
+
+  do {
+    const response = await admin.graphql(QUERY_ARTICLES_COUNT_PAGE, {
+      variables: {
+        first: COUNT_PAGE_FIRST,
+        after,
+        query: searchQuery ?? null,
+      },
+    });
+    const json = await response.json();
+    if (json.errors?.length) {
+      return undefined;
+    }
+    const conn = json.data?.articles;
+    const edges = conn?.edges ?? [];
+    total += edges.length;
+    const cursor = conn?.pageInfo?.endCursor ?? null;
+    fetchAgain = Boolean(conn?.pageInfo?.hasNextPage && cursor);
+    after = cursor;
+  } while (fetchAgain);
+
+  return total;
 }
 
 /**

@@ -16,8 +16,8 @@ export default function App() {
   return (
     <AppProvider embedded apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/additional">Additional page</s-link>
+        <s-link href="/app">博客文章导出</s-link>
+        <s-link href="/app/files-export">商店文件导出</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLoaderData, useSearchParams } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
-import { buildArticlesSearchQuery } from "../article-export.server.js";
+import { ExportLoadingOverlay } from "../export-loading-overlay.jsx";
+import { buildArticlesSearchQuery, countArticlesMatchingSearch } from "../article-export.server.js";
 import {
   DEFAULT_EXPORT_FIELD_KEYS,
   EXPORT_FIELD_DEFS,
@@ -28,8 +29,9 @@ export const loader = async ({ request }) => {
   const blogGid = url.searchParams.get("blog") ?? "";
   const searchQuery = buildArticlesSearchQuery(blogGid || null);
 
-  const response = await admin.graphql(
-    `#graphql
+  const [response, matchedArticleCount] = await Promise.all([
+    admin.graphql(
+      `#graphql
       query ExportPageData($blogsFirst: Int!, $previewFirst: Int!, $query: String) {
         blogs(first: $blogsFirst) {
           nodes {
@@ -56,14 +58,16 @@ export const loader = async ({ request }) => {
           }
         }
       }`,
-    {
-      variables: {
-        blogsFirst: 50,
-        previewFirst: PREVIEW_PAGE_SIZE,
-        query: searchQuery,
+      {
+        variables: {
+          blogsFirst: 50,
+          previewFirst: PREVIEW_PAGE_SIZE,
+          query: searchQuery,
+        },
       },
-    },
-  );
+    ),
+    countArticlesMatchingSearch(admin, searchQuery).catch(() => undefined),
+  ]);
 
   const json = await response.json();
   const errors = json.errors;
@@ -85,6 +89,8 @@ export const loader = async ({ request }) => {
     previewHasMore,
     blogGid,
     errors: errors ?? null,
+    matchedArticleCount:
+      errors?.length ? undefined : matchedArticleCount,
   };
 };
 
@@ -96,6 +102,7 @@ export default function Index () {
     previewHasMore,
     blogGid,
     errors,
+    matchedArticleCount,
   } = useLoaderData();
   const [, setSearchParams] = useSearchParams();
 
@@ -160,8 +167,7 @@ export default function Index () {
         fd.set("blogId", blogGid ?? "");
         fd.set("selectedIds", JSON.stringify(selectedArticleIds));
 
-        const url = new URL("/app/export", window.location.origin).href;
-        const res = await fetch(url, {
+        const res = await fetch("/app/export", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
@@ -218,8 +224,14 @@ export default function Index () {
   /** 仅在客户端导出请求进行中锁定；勿用 useNavigation() 锁定（嵌入式 iframe 里 state 可能长期非 idle） */
   const interactionLocked = exporting;
 
+  let exportSectionHeading = "导出";
+  if (typeof matchedArticleCount === "number") {
+    exportSectionHeading = `导出（共 ${matchedArticleCount} 篇）`;
+  }
+
   return (
     <s-page heading="博客文章导出">
+      <ExportLoadingOverlay open={exporting} />
       <s-section heading="说明">
         <s-paragraph>
           导出对象为 <s-text type="strong">Article（博文）</s-text>，一行一篇。权限：{" "}
@@ -312,7 +324,7 @@ export default function Index () {
         </div>
       </s-section>
 
-      <s-section heading="导出">
+      <s-section heading={exportSectionHeading}>
         {exportError && (
           <div style={{ marginBottom: 12 }}>
             <s-box padding="base" borderRadius="base" background="critical-subdued">
@@ -458,7 +470,7 @@ export default function Index () {
             </s-link>
           </s-list-item>
           <s-list-item>
-            <s-link href="/app/additional">其他页面</s-link>
+            <s-link href="/app/files-export">商店文件导出</s-link>
           </s-list-item>
         </s-unordered-list>
       </s-section>
